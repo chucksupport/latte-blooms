@@ -52,16 +52,16 @@ export default function HomePage() {
         </div>
         <div>
           <Image
-            src="/gift.jpg"
-            alt="Example flower and coffee gift in a kraft carrier with a Latte Blooms label"
-            width={1100}
-            height={1005}
+            src="/gift-carrier.jpg"
+            alt="White roses and red blooms beside a to-go coffee cup in a kraft carrier with a Latte Blooms label"
+            width={1312}
+            height={1199}
             priority
             sizes="(min-width: 768px) 50vw, 100vw"
             className="h-[350px] w-full rounded-t-[160px] rounded-b-[10px] object-cover md:h-[500px]"
           />
           <small className="mt-4 block text-xs text-sand">
-            Illustrative gift mockup. Final flowers and coffee may vary.
+            A recent Latte Blooms gift. Flowers and coffee vary with each order.
           </small>
         </div>
       </section>
@@ -124,7 +124,7 @@ export default function HomePage() {
               &ldquo;thinking of you.&rdquo; Tell us what you have in mind.
             </p>
             <Image
-              src="/logo.png"
+              src="/logo-round.png"
               alt={siteConfig.name}
               width={140}
               height={140}

@@ -56,7 +56,7 @@ export function OgImage(): ReactElement {
           color: "#766455",
         }}
       >
-        Latte Blooms &middot; (330) 201-8614
+        Latte Blooms &middot; (330) 317-6068
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-[5%] py-3.5">
         <Link href="/" className="flex items-center gap-3">
           <Image
-            src="/logo.png"
+            src="/logo-round.png"
             alt={`${siteConfig.name} logo`}
             width={62}
             height={62}

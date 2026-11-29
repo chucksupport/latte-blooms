@@ -5,8 +5,8 @@ export const siteConfig = {
   description:
     "Send a little joy with Latte Blooms. Choose flowers, add their favorite coffee, and personalize a thoughtful delivery.",
   url: "https://latteblooms.com",
-  phone: "(330) 201-8614",
-  phoneHref: "tel:+13302018614",
+  phone: "(330) 317-6068",
+  phoneHref: "tel:+13303176068",
   // TODO: replace with the owner's real inbox address
   email: "hello@latteblooms.com",
 } as const;

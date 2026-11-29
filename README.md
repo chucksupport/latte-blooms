@@ -36,4 +36,3 @@ Without `RESEND_API_KEY`, submitted gift requests are logged to the server conso
 
 - Point latteblooms.com DNS at the Render service (custom domain in the Render dashboard).
 - Owner inbox (`REQUEST_FORM_TO`) and a verified Resend sender.
-- Replace the hero mockup photo (`public/gift.jpg`) with a real product photo. The current mockup shows a third-party coffee cup brand.
