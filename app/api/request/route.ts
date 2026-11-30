@@ -7,7 +7,15 @@ import {
   normalizeTip,
   type DrinkSelection,
 } from "@/lib/menu";
-import { collectionNames, occasions, pricing, timeWindows } from "@/lib/site";
+import {
+  collectionNames,
+  inDeliveryArea,
+  occasions,
+  pricing,
+  siteConfig,
+  timeWindows,
+} from "@/lib/site";
+import { createCheckout, stripe } from "@/lib/stripe";
 
 type Body = Partial<Record<keyof GiftRequest | "website", unknown>>;
 
@@ -67,6 +75,7 @@ export async function POST(request: Request) {
     giftNote: str(body.giftNote, 500),
     recipient: str(body.recipient, 100),
     address: str(body.address, 250),
+    zip: str(body.zip, 10),
     deliveryDate: str(body.deliveryDate, 10),
     timeWindow: str(body.timeWindow, 20),
     instructions: str(body.instructions, 500),
@@ -80,6 +89,7 @@ export async function POST(request: Request) {
     "coffeeShop",
     "recipient",
     "address",
+    "zip",
     "deliveryDate",
     "timeWindow",
     "email",
@@ -92,6 +102,9 @@ export async function POST(request: Request) {
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
     return bad("Please enter a valid email address.");
+  }
+  if (!/^\d{5}$/.test(data.zip)) {
+    return bad("Please enter a 5-digit delivery ZIP code.");
   }
   if (!(collectionNames as string[]).includes(data.bouquet)) {
     return bad("Please choose a bouquet collection.");
@@ -116,6 +129,24 @@ export async function POST(request: Request) {
   ].join("-");
   if (data.deliveryDate < todayIso) {
     return bad("Delivery date can't be in the past.");
+  }
+
+  // With Stripe configured, send the customer to a hosted checkout that holds
+  // their card. The order emails go out from the webhook once that succeeds.
+  // Addresses outside the delivery area skip checkout and arrive as a request,
+  // so delivery can be quoted before any payment.
+  if (stripe && inDeliveryArea(data.zip)) {
+    const origin =
+      process.env.NODE_ENV === "production"
+        ? siteConfig.url
+        : new URL(request.url).origin;
+    try {
+      const url = await createCheckout(stripe, data, origin);
+      return NextResponse.json({ ok: true, url });
+    } catch (err) {
+      console.error("[stripe] Could not create checkout:", err);
+      return bad("Something went wrong starting checkout. Please try again.", 502);
+    }
   }
 
   const result = await sendGiftRequest(data);

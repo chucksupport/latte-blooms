@@ -11,6 +11,9 @@ export function SiteFooter() {
           <a href={siteConfig.phoneHref} className="underline-offset-4 hover:underline">
             {siteConfig.phone}
           </a>
+          <Link href="/refund-policy" className="underline-offset-4 hover:underline">
+            Refund policy
+          </Link>
           <Link href="/app" className="underline-offset-4 hover:underline">
             Save to your phone
           </Link>

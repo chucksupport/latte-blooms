@@ -26,6 +26,8 @@ import {
 } from "@/lib/menu";
 import {
   collections,
+  draftStorageKey,
+  inDeliveryArea,
   occasions,
   pricing,
   siteConfig,
@@ -46,6 +48,7 @@ const FIELDS: { key: TextKey; label: string }[] = [
   { key: "giftNote", label: "Gift note" },
   { key: "recipient", label: "Recipient" },
   { key: "address", label: "Delivery address" },
+  { key: "zip", label: "Delivery ZIP code" },
   { key: "deliveryDate", label: "Preferred delivery date" },
   { key: "timeWindow", label: "Preferred time window" },
   { key: "instructions", label: "Delivery instructions" },
@@ -171,7 +174,7 @@ function TipPicker({
   );
 }
 
-export function GiftRequestForm() {
+export function GiftRequestForm({ payOnline = false }: { payOnline?: boolean }) {
   const { bouquet, setBouquet } = useBouquet();
   const [status, setStatus] = React.useState<Status>("idle");
   const [error, setError] = React.useState<string | null>(null);
@@ -209,6 +212,50 @@ export function GiftRequestForm() {
     }
   }, [status]);
 
+  // Coming back from the checkout page (cancel link or the Back button):
+  // put the customer's entries back so they don't have to start over.
+  React.useEffect(() => {
+    function restore() {
+      const form = formRef.current;
+      let saved: GiftRequest | null = null;
+      try {
+        const raw = sessionStorage.getItem(draftStorageKey);
+        sessionStorage.removeItem(draftStorageKey);
+        saved = raw ? (JSON.parse(raw) as GiftRequest) : null;
+      } catch {
+        saved = null;
+      }
+      setStatus((s) => (s === "submitting" ? "idle" : s));
+      if (!form || !saved || !Array.isArray(saved.drinks)) return;
+      for (const { key } of FIELDS) {
+        const el = form.elements.namedItem(key);
+        if (
+          el instanceof HTMLInputElement ||
+          el instanceof HTMLTextAreaElement ||
+          el instanceof HTMLSelectElement
+        ) {
+          el.value = String(saved[key] ?? "");
+        }
+      }
+      if (isCoffeeShop(saved.coffeeShop)) setCoffeeShop(saved.coffeeShop);
+      if (saved.drinks.length) setDrinks(saved.drinks);
+      const savedBouquet = saved.bouquet;
+      if (collections.some((c) => c.name === savedBouquet)) {
+        setBouquet(savedBouquet as CollectionName);
+      }
+      if (saved.tip > 0) {
+        setTipChoice("custom");
+        setCustomTip(String(saved.tip));
+      }
+    }
+    restore();
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) restore();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [setBouquet]);
+
   function handleReview(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fd = new FormData(event.currentTarget);
@@ -224,6 +271,7 @@ export function GiftRequestForm() {
       giftNote: get("giftNote"),
       recipient: get("recipient"),
       address: get("address"),
+      zip: get("zip"),
       deliveryDate: get("deliveryDate"),
       timeWindow: get("timeWindow"),
       instructions: get("instructions"),
@@ -252,6 +300,16 @@ export function GiftRequestForm() {
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Something went wrong.");
+      }
+      // Online payment is on: hand off to the hosted checkout page.
+      if (typeof data.url === "string") {
+        try {
+          sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
+        } catch {
+          // Storage unavailable: checkout still works, entries just aren't kept.
+        }
+        window.location.assign(data.url);
+        return;
       }
       formRef.current?.reset();
       setBouquet("");
@@ -290,6 +348,10 @@ export function GiftRequestForm() {
   }
 
   const draftTotals = draft ? priceOrder(draft.drinks, draft.tip) : null;
+  // Online payment only applies inside the delivery area; outside it the order
+  // goes in as a request so delivery can be quoted first.
+  const outsideArea = Boolean(draft && !inDeliveryArea(draft.zip));
+  const checkout = payOnline && !outsideArea;
 
   return (
     <>
@@ -299,8 +361,9 @@ export function GiftRequestForm() {
         className="relative rounded-xl border border-border bg-card p-5 sm:p-8"
       >
         <p className="mb-4 text-xs text-sand">
-          Submit your gift request to receive a confirmation email. We confirm
-          the total before payment.
+          {payOnline
+            ? "Order your gift and check out securely. Your card is only held at checkout and is charged once we confirm we can deliver."
+            : "Submit your gift request to receive a confirmation email. We confirm the total before payment."}
         </p>
 
         <fieldset className="mb-6 grid gap-4">
@@ -448,8 +511,10 @@ export function GiftRequestForm() {
           <PriceSummary drinks={drinks} tip={tip} />
           <p className="text-xs text-sand">
             Drink prices include our coffee-run fee and are based on the
-            shop&apos;s menu, so they may change with the season. Your final
-            total is confirmed by email before payment.
+            shop&apos;s menu, so they may change with the season.{" "}
+            {payOnline
+              ? "You are never charged more than the total shown here."
+              : "Your final total is confirmed by email before payment."}
           </p>
         </fieldset>
 
@@ -469,15 +534,30 @@ export function GiftRequestForm() {
             />
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="address">Delivery address *</Label>
-            <Input
-              id="address"
-              name="address"
-              required
-              maxLength={250}
-              placeholder="Street, apartment/suite, city, ZIP"
-            />
+          <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+            <div className="grid gap-2">
+              <Label htmlFor="address">Delivery address *</Label>
+              <Input
+                id="address"
+                name="address"
+                required
+                maxLength={250}
+                placeholder="Street, apartment/suite, city"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="zip">ZIP code *</Label>
+              <Input
+                id="zip"
+                name="zip"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{5}"
+                maxLength={5}
+                title="5-digit ZIP code"
+                autoComplete="off"
+              />
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -576,12 +656,12 @@ export function GiftRequestForm() {
         </div>
 
         <Button type="submit" size="xl" className="w-full">
-          Review my gift request &#8599;
+          {payOnline ? "Review my gift order" : "Review my gift request"} &#8599;
         </Button>
         <p className="mt-3 text-xs text-sand">
-          Review your details, then submit your request. We confirm the full
-          total before payment. Your delivery is booked after availability is
-          confirmed and payment is received.
+          {payOnline
+            ? "Review your details, then continue to secure payment. Your card is held, not charged, until we confirm availability. If we can't deliver, the hold is released."
+            : "Review your details, then submit your request. We confirm the full total before payment. Your delivery is booked after availability is confirmed and payment is received."}
         </p>
       </form>
 
@@ -605,7 +685,9 @@ export function GiftRequestForm() {
         </div>
         {draftTotals ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            Review your request, then submit it. Estimated total{" "}
+            {checkout
+              ? "Review your order, then continue to payment. Total"
+              : "Review your request, then submit it. Estimated total"}{" "}
             <strong className="text-foreground">
               {formatMoney(draftTotals.total)}
             </strong>{" "}
@@ -613,7 +695,12 @@ export function GiftRequestForm() {
             {formatMoney(draftTotals.drinks)} coffee +{" "}
             {formatMoney(draftTotals.delivery)} delivery
             {draftTotals.tip > 0 ? ` + ${formatMoney(draftTotals.tip)} tip` : ""}
-            ). We confirm availability and your final total before payment.
+            ).{" "}
+            {checkout
+              ? "Your card is held at checkout and charged once we confirm availability."
+              : outsideArea
+                ? `ZIP ${draft?.zip} is outside our ${pricing.deliveryRadiusMiles}-mile delivery area, so no payment is taken now. We'll email you a delivery quote first.`
+                : "We confirm availability and your final total before payment."}
           </p>
         ) : null}
         {draft ? (
@@ -664,8 +751,10 @@ export function GiftRequestForm() {
             {status === "submitting" ? (
               <>
                 <Loader2 className="animate-spin" />
-                Sending...
+                {checkout ? "Opening checkout..." : "Sending..."}
               </>
+            ) : checkout ? (
+              "Continue to payment"
             ) : (
               "Submit gift request"
             )}
@@ -681,8 +770,12 @@ export function GiftRequestForm() {
           </Button>
         </div>
         <p className="mt-4 text-xs text-sand">
-          After submitting, you&apos;ll get an email copy of your request. We
-          reply to confirm the total and arrange payment.
+          {checkout
+            ? "Payment is handled by Stripe. After checkout you'll get an email copy of your order. "
+            : "After submitting, you'll get an email copy of your request. We reply to confirm the total and arrange payment. "}
+          <a href="/refund-policy" target="_blank" className="underline">
+            Refund policy
+          </a>
         </p>
       </dialog>
     </>

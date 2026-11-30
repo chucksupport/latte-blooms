@@ -141,7 +141,9 @@ export default function HomePage() {
               pricing will be confirmed directly.
             </p>
           </aside>
-          <GiftRequestForm />
+          <GiftRequestForm payOnline={Boolean(
+              process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET
+            )} />
         </div>
       </section>
     </BouquetProvider>

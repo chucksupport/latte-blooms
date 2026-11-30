@@ -7,7 +7,7 @@ import {
   priceOrder,
   type DrinkSelection,
 } from "@/lib/menu";
-import { pricing, siteConfig } from "@/lib/site";
+import { inDeliveryArea, pricing, siteConfig } from "@/lib/site";
 
 /**
  * Thin wrapper around the Resend SDK that gracefully no-ops when no API key is
@@ -39,6 +39,8 @@ export type GiftRequest = {
   giftNote?: string;
   recipient: string;
   address: string;
+  /** 5-digit delivery ZIP; decides whether the order can pay online. */
+  zip: string;
   deliveryDate: string;
   timeWindow: string;
   instructions?: string;
@@ -47,9 +49,19 @@ export type GiftRequest = {
   senderPhone: string;
 };
 
+/** Set when the order came through Stripe Checkout with the card on hold. */
+export type PaymentHold = {
+  /** Dollars held on the card. */
+  amountHeld: number;
+  /** Link to the payment in the Stripe dashboard, for the owner. */
+  paymentUrl: string;
+  /** True for Stripe test-mode orders. */
+  test: boolean;
+};
+
 type SendResult = { ok: true; skipped: boolean } | { ok: false; error: string };
 
-export function formatGiftRequest(data: GiftRequest): string {
+export function formatGiftRequest(data: GiftRequest, held = false): string {
   const dash = (v?: string) => (v && v.trim() ? v.trim() : "-");
   const totals = priceOrder(data.drinks, data.tip);
   const shop = data.coffeeShopDetails
@@ -71,6 +83,9 @@ export function formatGiftRequest(data: GiftRequest): string {
     "DELIVERY",
     `Recipient: ${data.recipient}`,
     `Delivery address: ${data.address}`,
+    inDeliveryArea(data.zip)
+      ? `ZIP: ${data.zip}`
+      : `ZIP: ${data.zip} (OUTSIDE the ${pricing.deliveryRadiusMiles}-mile delivery area: delivery needs a quote, no card was taken)`,
     `Preferred date: ${data.deliveryDate}`,
     `Preferred time: ${data.timeWindow}`,
     `Instructions: ${dash(data.instructions)}`,
@@ -86,22 +101,46 @@ export function formatGiftRequest(data: GiftRequest): string {
     `Delivery (within ${pricing.deliveryRadiusMiles} miles of ${pricing.deliveryBase}): ${formatMoney(totals.delivery)}`,
     `Tip: ${totals.tip ? formatMoney(totals.tip) : "none"}`,
     `Total: ${formatMoney(totals.total)}`,
-    "Drink prices include our coffee-run fee and are based on the shop's menu. The final total is confirmed before payment.",
+    held
+      ? "Drink prices include our coffee-run fee and are based on the shop's menu. The card is on hold and is only charged once the order is confirmed."
+      : "Drink prices include our coffee-run fee and are based on the shop's menu. The final total is confirmed before payment.",
   ].join("\n");
 }
 
-export async function sendGiftRequest(data: GiftRequest): Promise<SendResult> {
-  const summary = formatGiftRequest(data);
-  const ownerSubject = `New gift request from ${data.senderName} for ${data.recipient}`;
-  const ownerText = [
-    "A new flower & coffee gift request just came in.",
-    "",
-    summary,
-    "",
-    `Reply to this email to confirm availability and the total with ${data.senderName}.`,
-  ].join("\n");
+export async function sendGiftRequest(
+  data: GiftRequest,
+  hold?: PaymentHold
+): Promise<SendResult> {
+  const summary = formatGiftRequest(data, Boolean(hold));
+  const testTag = hold?.test ? "[TEST] " : "";
+  const ownerSubject = hold
+    ? `${testTag}New gift order from ${data.senderName} for ${data.recipient} (card on hold)`
+    : `New gift request from ${data.senderName} for ${data.recipient}`;
+  const ownerText = hold
+    ? [
+        "A new flower & coffee gift order just came in.",
+        "",
+        `PAYMENT: ${formatMoney(hold.amountHeld)} is on hold on the customer's card. Nothing has been charged yet.`,
+        "To charge it, open the payment and choose Capture (you can lower the amount, but not raise it):",
+        hold.paymentUrl,
+        "If you can't do this order, choose Cancel payment there and the hold is released.",
+        "The hold expires after about 5 days, so capture it as soon as you confirm the order.",
+        "",
+        summary,
+        "",
+        `Reply to this email to reach ${data.senderName}.`,
+      ].join("\n")
+    : [
+        "A new flower & coffee gift request just came in.",
+        "",
+        summary,
+        "",
+        `Reply to this email to confirm availability and the total with ${data.senderName}.`,
+      ].join("\n");
 
-  const customerSubject = `We got your gift request for ${data.recipient}`;
+  const customerSubject = hold
+    ? `${testTag}We got your gift order for ${data.recipient}`
+    : `We got your gift request for ${data.recipient}`;
   const customerText = [
     `Hi ${data.senderName},`,
     "",
@@ -109,7 +148,9 @@ export async function sendGiftRequest(data: GiftRequest): Promise<SendResult> {
     "",
     summary,
     "",
-    "We'll confirm availability and your final total shortly. Your delivery is booked once it's confirmed and payment is received.",
+    hold
+      ? `Your card has a hold for ${formatMoney(hold.amountHeld)} but has not been charged. We'll confirm availability shortly and charge it then. If we can't deliver your gift, the hold is released and you pay nothing.`
+      : "We'll confirm availability and your final total shortly. Your delivery is booked once it's confirmed and payment is received.",
     "",
     `Questions? Call or text ${siteConfig.phone}.`,
     "",
