@@ -17,6 +17,12 @@ export function SiteFooter() {
           <Link href="/app" className="underline-offset-4 hover:underline">
             Save to your phone
           </Link>
+          <span>
+            Built by{" "}
+            <a href="https://chuck.support" className="underline underline-offset-4">
+              Chuck Support
+            </a>
+          </span>
         </div>
       </div>
     </footer>
